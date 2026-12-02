@@ -265,6 +265,7 @@ void loop() {
     }
   }
 }
+
 HOW TO USE:
 1. Set sta_ssid and sta_password to your home Wi-Fi credentials, and set ap_ssid and ap_password (at least 8 characters) for the ESP32's own Wi-Fi network.
 2. Upload the sketch to your ESP32 Original and open Serial Monitor at 115200 baud to note the Home Router DNS IP and ESP32 AP IP (192.168.4.1).
