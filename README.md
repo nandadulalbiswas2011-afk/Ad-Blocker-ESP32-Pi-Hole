@@ -1,6 +1,7 @@
 # Ad-Blocker-ESP32-Pi-Hole
 This is a Pi-Hole made with ESP32.This Connects to your 2.4ghz WiFi Network and after connecting the Network, it block ads.To enter domains,you have to go to the web server.This is a black hole for ads.If you have any problem, please tell me.If you think this is too complicated,copy block by block and give to any AI.It will repair it.Other things are below.
 Thank you.
+
 Libraries:
 - WiFi.h (built-in ESP32 core library)
 - WiFiUdp.h (built-in ESP32 core library)
