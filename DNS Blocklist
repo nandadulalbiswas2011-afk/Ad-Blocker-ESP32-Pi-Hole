@@ -1,0 +1,80 @@
+"; html += "
+Home Wi-Fi DNS IP: " + WiFi.localIP().toString() + "
+
+"; html += "
+ESP32 AP IP: " + WiFi.softAPIP().toString() + "
+
+";
+if (statusMsg.length() > 0) { html += "
+
+" + statusMsg + "
+"; }
+html += "
+
+"; html += ""; html += "Add"; html += "";
+html += "
+
+Blocked Domains (" + String(blockList.size()) + ")
+"; for (size_t i = 0; i < blockList.size(); i++) { html += "
+" + blockList[i] + "
+"; } html += "
+"; return html; }
+void handleRoot() { webServer.send(200, "text/html", buildWebPage()); }
+
+void handleAddDomain() { String statusMsg = "No domain provided."; if (webServer.hasArg("domain")) { String cleaned = cleanDomainInput(webServer.arg("domain")); if (cleaned.length() > 0 && cleaned.indexOf('.') != -1) { bool exists = false; for (size_t i = 0; i < blockList.size(); i++) { if (blockList[i] == cleaned) { exists = true; break; } } if (!exists) { blockList.push_back(cleaned); statusMsg = "Added to blocklist: " + cleaned; } else { statusMsg = "Already in blocklist: " + cleaned; } } else { statusMsg = "Enter a valid domain name (example: ads.example.com)."; } } webServer.send(200, "text/html", buildWebPage(statusMsg)); }
+
+void setup() { Serial.begin(115200); delay(1000);
+
+WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true); WiFi.begin(sta_ssid, sta_password);
+
+Serial.print("Connecting to home Wi-Fi"); while (WiFi.status() != WL_CONNECTED) { delay(500); Serial.print("."); }
+
+Serial.println("\nConnected to Home Router!"); Serial.print("Home Router DNS IP: "); Serial.println(WiFi.localIP());
+
+WiFi.mode(WIFI_AP_STA); WiFi.softAP(ap_ssid, ap_password);
+
+Serial.print("Broadcasting ESP32 Wi-Fi SSID: "); Serial.println(ap_ssid); Serial.print("ESP32 AP IP (for setup): http://"); Serial.println(WiFi.softAPIP());
+
+dnsServer.begin(DNS_PORT);
+
+webServer.on("/", HTTP_GET, handleRoot); webServer.on("/add", HTTP_POST, handleAddDomain); webServer.begin(); }
+
+void loop() { if (WiFi.status() != WL_CONNECTED) { static unsigned long lastReconnectAttempt = 0; if (millis() - lastReconnectAttempt > 5000) { lastReconnectAttempt = millis(); Serial.println("[WARN] Home Wi-Fi disconnected. Reconnecting..."); WiFi.reconnect(); } return; }
+
+webServer.handleClient();
+
+int packetSize = dnsServer.parsePacket(); if (packetSize > 0) { IPAddress clientIP = dnsServer.remoteIP(); uint16_t clientPort = dnsServer.remotePort();
+
+int len = dnsServer.read(packetBuffer, sizeof(packetBuffer));
+if (len < 12) return;
+
+String domain = parseDNSDomain(packetBuffer, len);
+if (domain.length() == 0) return;
+
+if (isBlocked(domain)) {
+  Serial.print("[BLOCKED] ");
+  Serial.println(domain);
+  sendSinkholeResponse(clientIP, clientPort, packetBuffer, len);
+} else {
+  Serial.print("[ALLOWED] ");
+  Serial.println(domain);
+
+  upstreamUDP.beginPacket(upstreamDNS, 53);
+  upstreamUDP.write(packetBuffer, len);
+  upstreamUDP.endPacket();
+
+  unsigned long startTime = millis();
+  while (millis() - startTime < 1000) {
+    int respSize = upstreamUDP.parsePacket();
+    if (respSize > 0) {
+      byte respBuffer[512];
+      int respLen = upstreamUDP.read(respBuffer, sizeof(respBuffer));
+
+      dnsServer.beginPacket(clientIP, clientPort);
+      dnsServer.write(respBuffer, respLen);
+      dnsServer.endPacket();
+      break;
+    }
+  }
+}
+} }
